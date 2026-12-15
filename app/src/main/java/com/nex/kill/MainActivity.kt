@@ -2,6 +2,8 @@ package com.nex.kill
 
 import android.app.ActivityManager
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -27,13 +29,24 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adapter: AppAdapter
 
     private var all: List<AppItem> = emptyList()
+
+    /** Semua aplikasi pada kategori yang dicentang (Pengguna / Sistem); yang tidak berjalan tampil biasa tetapi tidak diproses. */
+    private var tab: List<AppItem> = emptyList()
+
+    /** tab setelah disaring kolom pencarian. */
     private var shown: List<AppItem> = emptyList()
-    private val selected = LinkedHashSet<String>()
-    private var filter = 0 // 0 semua, 1 pengguna, 2 sistem
+
+    /** Aplikasi yang dicentang-keluar: tetap di daftar tetapi tidak ikut dihentikan. */
+    private val excluded = LinkedHashSet<String>()
+
+    private var incUser = true
+    private var incSystem = true
+    private var syncing = false
     private var query = ""
     private var loading = false
     private var first = true
     private val ui = Handler(Looper.getMainLooper())
+    private val prefs by lazy { getSharedPreferences("nexkill", MODE_PRIVATE) }
 
     private val ramTick = object : Runnable {
         override fun run() {
@@ -62,8 +75,10 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
-        adapter = AppAdapter(this, { selected.contains(it) }) { item ->
-            if (!selected.remove(item.pkg)) selected.add(item.pkg)
+        excluded.addAll(prefs.getStringSet("exc", emptySet()) ?: emptySet())
+        adapter = AppAdapter(this, { !excluded.contains(it) }) { item ->
+            if (!excluded.remove(item.pkg)) excluded.add(item.pkg)
+            saveExc()
             updateBar()
         }
         b.list.layoutManager = LinearLayoutManager(this)
@@ -76,18 +91,53 @@ class MainActivity : AppCompatActivity() {
             query = it.toString().trim().lowercase()
             applyFilter()
         }
-        b.chips.setOnCheckedStateChangeListener { _, ids ->
-            filter = when (ids.firstOrNull()) {
-                R.id.chipUser -> 1
-                R.id.chipSystem -> 2
-                else -> 0
+
+        incUser = prefs.getBoolean("incUser", true)
+        incSystem = prefs.getBoolean("incSystem", true)
+        syncing = true
+        b.chipUser.isChecked = incUser
+        b.chipSystem.isChecked = incSystem
+        b.chipAll.isChecked = incUser && incSystem
+        syncing = false
+        b.chipAll.setOnCheckedChangeListener { _, c ->
+            if (!syncing) {
+                syncing = true
+                b.chipUser.isChecked = c
+                b.chipSystem.isChecked = c
+                syncing = false
+                incUser = c
+                incSystem = c
+                saveCats()
+                applyFilter()
             }
-            applyFilter()
         }
+        b.chipUser.setOnCheckedChangeListener { _, c ->
+            if (!syncing) {
+                incUser = c
+                syncAllChip()
+                saveCats()
+                applyFilter()
+            }
+        }
+        b.chipSystem.setOnCheckedChangeListener { _, c ->
+            if (!syncing) {
+                incSystem = c
+                syncAllChip()
+                saveCats()
+                applyFilter()
+            }
+        }
+
         b.cbAll.setOnClickListener { toggleAll() }
         b.banner.setOnClickListener { openAccessibilitySettings() }
         b.btnKill.setOnClickListener { onKill() }
         b.btnQuick.setOnClickListener { quickKill() }
+
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
 
         updateBar()
         load()
@@ -100,8 +150,6 @@ class MainActivity : AppCompatActivity() {
 
         val r = KillController.takeResult()
         if (r != null) {
-            selected.clear()
-            updateBar()
             ui.postDelayed({
                 load()
                 showResult(r.ok, r.skipped, r.ramBefore)
@@ -151,47 +199,75 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 loading = false
                 all = list
-                selected.retainAll(list.map { it.pkg }.toSet())
+                excluded.retainAll(list.map { it.pkg }.toSet())
                 b.loading.visibility = View.GONE
                 applyFilter()
             }
         }.start()
     }
 
+    private fun saveExc() {
+        prefs.edit().putStringSet("exc", HashSet(excluded)).apply()
+    }
+
+    private fun saveCats() {
+        prefs.edit().putBoolean("incUser", incUser).putBoolean("incSystem", incSystem).apply()
+    }
+
+    private fun syncAllChip() {
+        syncing = true
+        b.chipAll.isChecked = incUser && incSystem
+        syncing = false
+    }
+
+    /** Kotak centang Pengguna/Sistem menentukan aplikasi mana yang masuk daftar. */
+    private fun inTab(a: AppItem) = (incUser && !a.system) || (incSystem && a.system)
+
+    private fun updateCounts() {
+        val run = all.filter { !it.stopped }
+        b.chipAll.text = getString(R.string.filter_all_n, run.size, all.size)
+        b.chipUser.text = getString(R.string.filter_user_n, run.count { !it.system }, all.count { !it.system })
+        b.chipSystem.text = getString(R.string.filter_system_n, run.count { it.system }, all.count { it.system })
+        b.tvRunCount.text = tab.count { !it.stopped }.toString()
+    }
+
     private fun applyFilter() {
-        val list = all.filter {
-            (filter == 0 || (filter == 1 && !it.system) || (filter == 2 && it.system)) &&
-                (query.isEmpty() || it.label.lowercase().contains(query) || it.pkg.contains(query))
+        tab = all.filter { inTab(it) }
+        val list = if (query.isEmpty()) tab else tab.filter {
+            it.label.lowercase().contains(query) || it.pkg.contains(query)
         }
         shown = list
+        updateCounts()
         adapter.submitList(list) { updateBar() }
         b.empty.visibility = if (list.isEmpty() && b.loading.visibility == View.GONE) View.VISIBLE else View.GONE
         updateBar()
     }
 
     private fun updateBar() {
-        val n = selected.size
-        b.tvSel.text = getString(R.string.selected_count, n)
+        val n = selectedItems().size
+        b.tvSel.text = getString(R.string.selected_count, n, tab.count { !it.stopped })
         b.btnKill.isEnabled = n > 0
         b.btnQuick.isEnabled = n > 0
         b.btnKill.text = if (n > 0) getString(R.string.btn_kill, n) else getString(R.string.btn_kill_none)
-        b.cbAll.isChecked = shown.isNotEmpty() && shown.all { it.pkg in selected }
+        b.cbAll.isChecked = shown.isNotEmpty() && shown.all { it.pkg !in excluded }
     }
 
     private fun toggleAll() {
         val vis = shown
-        if (vis.isNotEmpty() && vis.all { it.pkg in selected }) {
-            vis.forEach { selected.remove(it.pkg) }
+        if (vis.isNotEmpty() && vis.all { it.pkg !in excluded }) {
+            vis.forEach { excluded.add(it.pkg) }
         } else {
-            vis.forEach { selected.add(it.pkg) }
+            vis.forEach { excluded.remove(it.pkg) }
         }
+        saveExc()
         adapter.notifyItemRangeChanged(0, adapter.itemCount, AppAdapter.PAY)
         updateBar()
     }
 
     // ---------- Paksa berhenti ----------
 
-    private fun selectedItems(): List<AppItem> = all.filter { it.pkg in selected }
+    /** Yang dihentikan: hanya aplikasi berjalan pada kategori yang dicentang, kecuali yang dicentang-keluar. */
+    private fun selectedItems(): List<AppItem> = tab.filter { !it.stopped && it.pkg !in excluded }
 
     private fun onKill() {
         val items = selectedItems()
@@ -236,9 +312,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun finishInstant(count: Int, before: Long) {
-        selected.clear()
         updateBar()
-        adapter.notifyItemRangeChanged(0, adapter.itemCount, AppAdapter.PAY)
         ui.postDelayed({
             load()
             showResult(count, 0, before)
@@ -260,6 +334,7 @@ class MainActivity : AppCompatActivity() {
             Snackbar.make(b.root, getString(R.string.quick_done, Formatter.formatFileSize(this, freed)), Snackbar.LENGTH_LONG)
                 .setAnchorView(b.bottomBar).show()
             updateRam()
+            load()
         }, 1200)
     }
 

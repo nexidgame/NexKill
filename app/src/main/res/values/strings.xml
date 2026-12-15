@@ -8,9 +8,9 @@
     <string name="filter_user">Pengguna</string>
     <string name="filter_system">Sistem</string>
     <string name="select_all">Pilih semua</string>
-    <string name="selected_count">%1$d dipilih</string>
+    <string name="selected_count">%1$d dipilih • %2$d berjalan</string>
     <string name="btn_kill">Paksa berhenti (%1$d)</string>
-    <string name="btn_kill_none">Pilih aplikasi</string>
+    <string name="btn_kill_none">Tidak ada aplikasi berjalan</string>
     <string name="btn_quick">Kill cepat</string>
     <string name="status_active">Aktif</string>
     <string name="status_stopped">Berhenti</string>
@@ -30,4 +30,11 @@
     <string name="quick_done">Kill cepat selesai. RAM bebas ±%1$s</string>
     <string name="toast_pick">Pilih aplikasi dulu</string>
     <string name="acc_desc">Dipakai untuk menekan tombol Paksa berhenti di layar Info aplikasi.</string>
+    <string name="kill_title">Menutup aplikasi…</string>
+    <string name="filter_all_n">Semua (%1$d/%2$d)</string>
+    <string name="filter_user_n">Pengguna (%1$d/%2$d)</string>
+    <string name="filter_system_n">Sistem (%1$d/%2$d)</string>
+    <string name="running_label">Aplikasi berjalan</string>
+    <string name="notif_channel">Progres kill apps</string>
+    <string name="notif_done">%1$d dihentikan, %2$d dilewati</string>
 </resources>

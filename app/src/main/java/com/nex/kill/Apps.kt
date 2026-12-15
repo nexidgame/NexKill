@@ -3,6 +3,8 @@ package com.nex.kill
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.provider.Settings
 
 data class AppItem(
     val pkg: String,
@@ -23,6 +25,22 @@ object AppRepo {
     )
     private val labels = HashMap<String, String>()
 
+    /** Seperti kill apps pada umumnya: launcher bawaan dan keyboard aktif tidak ikut dihentikan. */
+    @Suppress("DEPRECATION")
+    private fun protectedPkgs(ctx: Context): Set<String> {
+        val out = HashSet<String>(hidden)
+        try {
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            ctx.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
+                ?.activityInfo?.packageName?.let { out.add(it) }
+            Settings.Secure.getString(ctx.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+                ?.substringBefore('/')?.let { out.add(it) }
+        } catch (e: Exception) {
+            // abaikan: daftar bawaan tetap dipakai
+        }
+        return out
+    }
+
     @Suppress("DEPRECATION")
     fun load(ctx: Context): List<AppItem> {
         val pm = ctx.packageManager
@@ -30,10 +48,11 @@ object AppRepo {
         val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         for (r in pm.queryIntentActivities(main, 0)) launcher.add(r.activityInfo.packageName)
 
+        val skip = protectedPkgs(ctx)
         val out = ArrayList<AppItem>()
         for (ai in pm.getInstalledApplications(0)) {
             val p = ai.packageName
-            if (p == ctx.packageName || p in hidden || !ai.enabled) continue
+            if (p == ctx.packageName || p in skip || !ai.enabled) continue
             val sys = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0
             val label = synchronized(labels) { labels[p] } ?: ai.loadLabel(pm).toString().also {
                 synchronized(labels) { labels[p] = it }

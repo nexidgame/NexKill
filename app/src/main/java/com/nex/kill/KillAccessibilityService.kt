@@ -1,7 +1,13 @@
 package com.nex.kill
 
 import android.accessibilityservice.AccessibilityService
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.IntentFilter
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.net.Uri
@@ -17,6 +23,7 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
+import com.google.android.material.progressindicator.CircularProgressIndicator
 
 /**
  * Membuka layar Info aplikasi tiap paket, menekan "Paksa berhenti" lalu konfirmasi OK.
@@ -26,6 +33,10 @@ class KillAccessibilityService : AccessibilityService() {
 
     companion object {
         @Volatile var instance: KillAccessibilityService? = null
+
+        private const val CH = "kill_progress"
+        private const val NOTIF_ID = 1001
+        private const val ACTION_CANCEL = "com.nex.kill.CANCEL"
 
         private val FORCE = listOf(
             "force stop", "force close", "paksa berhenti", "berhenti paksa", "hentikan paksa",
@@ -40,9 +51,12 @@ class KillAccessibilityService : AccessibilityService() {
 
     private val h = Handler(Looper.getMainLooper())
     private var overlay: View? = null
-    private var tvOverlay: TextView? = null
+    private var ring: CircularProgressIndicator? = null
+    private var tvPct: TextView? = null
+    private var tvName: TextView? = null
     private var phase = 0 // 0 = cari tombol Paksa berhenti, 1 = cari konfirmasi
     private var phaseStart = 0L
+    private var cancelReceiver: BroadcastReceiver? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -67,6 +81,17 @@ class KillAccessibilityService : AccessibilityService() {
     fun startRun(items: List<AppItem>, ramBefore: Long) {
         if (KillController.active || items.isEmpty()) return
         KillController.begin(items, ramBefore)
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                finishRun(false)
+            }
+        }
+        try {
+            registerReceiver(r, IntentFilter(ACTION_CANCEL), Context.RECEIVER_NOT_EXPORTED)
+            cancelReceiver = r
+        } catch (e: Exception) {
+            cancelReceiver = null
+        }
         showOverlay()
         next()
     }
@@ -81,7 +106,11 @@ class KillAccessibilityService : AccessibilityService() {
         val item = c.queue[c.index]
         phase = 0
         phaseStart = SystemClock.uptimeMillis()
-        tvOverlay?.text = getString(R.string.kill_progress, c.index + 1, c.queue.size, item.label)
+        val pct = (c.index + 1) * 100 / c.queue.size
+        ring?.setProgressCompat(pct, true)
+        tvPct?.text = "$pct%"
+        tvName?.text = item.label
+        postProgress(pct, item.label)
         try {
             val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", item.pkg, null))
             i.addFlags(
@@ -182,20 +211,89 @@ class KillAccessibilityService : AccessibilityService() {
         return false
     }
 
-    private fun finishRun() {
+    private fun finishRun(openApp: Boolean = true) {
         h.removeCallbacksAndMessages(null)
-        if (KillController.active) KillController.finish()
-        try {
-            startActivity(
-                Intent(this, MainActivity::class.java).addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+        val wasActive = KillController.active
+        if (wasActive) KillController.finish()
+        cancelReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (e: Exception) {
+                // sudah dilepas
+            }
+        }
+        cancelReceiver = null
+        if (wasActive) postDone()
+        if (openApp) {
+            try {
+                startActivity(
+                    Intent(this, MainActivity::class.java).addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
                 )
-            )
-        } catch (e: Exception) {
-            // diabaikan: pengguna bisa membuka Nex Kill manual
+            } catch (e: Exception) {
+                // diabaikan: pengguna bisa membuka Nex Kill manual
+            }
         }
         hideOverlay()
+    }
+
+    // ---------- Notifikasi progres (horizontal) saat berjalan di latar belakang ----------
+
+    private fun ensureChannel() {
+        val nm = getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(CH) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(CH, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun postProgress(pct: Int, label: String) {
+        try {
+            ensureChannel()
+            val open = PendingIntent.getActivity(
+                this, 0,
+                Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val cancel = PendingIntent.getBroadcast(
+                this, 1, Intent(ACTION_CANCEL).setPackage(packageName),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val n = Notification.Builder(this, CH)
+                .setSmallIcon(R.drawable.ic_stat_kill)
+                .setContentTitle(getString(R.string.kill_title))
+                .setContentText("$pct% • $label")
+                .setProgress(100, pct, false)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(open)
+                .addAction(0, getString(R.string.kill_cancel), cancel)
+                .build()
+            getSystemService(NotificationManager::class.java).notify(NOTIF_ID, n)
+        } catch (e: Exception) {
+            // notifikasi tidak wajib
+        }
+    }
+
+    private fun postDone() {
+        try {
+            ensureChannel()
+            val c = KillController
+            val n = Notification.Builder(this, CH)
+                .setSmallIcon(R.drawable.ic_stat_kill)
+                .setContentTitle(getString(R.string.app_name))
+                .setContentText(getString(R.string.notif_done, c.ok, c.skipped))
+                .setAutoCancel(true)
+                .setTimeoutAfter(6000)
+                .build()
+            getSystemService(NotificationManager::class.java).notify(NOTIF_ID, n)
+        } catch (e: Exception) {
+            // notifikasi tidak wajib
+        }
     }
 
     private fun showOverlay() {
@@ -203,22 +301,27 @@ class KillAccessibilityService : AccessibilityService() {
         try {
             val ctx = ContextThemeWrapper(this, R.style.Theme_NexKill)
             val v = LayoutInflater.from(ctx).inflate(R.layout.overlay_progress, null)
-            tvOverlay = v.findViewById<TextView>(R.id.tvOverlay)
+            ring = v.findViewById<CircularProgressIndicator>(R.id.ring)
+            tvPct = v.findViewById<TextView>(R.id.tvPct)
+            tvName = v.findViewById<TextView>(R.id.tvName)
             v.findViewById<View>(R.id.btnCancel).setOnClickListener { finishRun() }
             val lp = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT
             )
-            lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            lp.y = (56 * resources.displayMetrics.density).toInt()
+            lp.gravity = Gravity.TOP or Gravity.START
             (getSystemService(Context.WINDOW_SERVICE) as WindowManager).addView(v, lp)
             overlay = v
         } catch (e: Exception) {
             overlay = null
-            tvOverlay = null
+            ring = null
+            tvPct = null
+            tvName = null
         }
     }
 
@@ -232,6 +335,8 @@ class KillAccessibilityService : AccessibilityService() {
             }
         }
         overlay = null
-        tvOverlay = null
+        ring = null
+        tvPct = null
+        tvName = null
     }
 }
