@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nex Kill</string>
+    <string name="ram_title">RAM tersisa</string>
+    <string name="ram_detail">dari %1$s • terpakai %2$d%%</string>
+    <string name="search_hint">Cari aplikasi</string>
+    <string name="filter_all">Semua</string>
+    <string name="filter_user">Pengguna</string>
+    <string name="filter_system">Sistem</string>
+    <string name="select_all">Pilih semua</string>
+    <string name="selected_count">%1$d dipilih</string>
+    <string name="btn_kill">Paksa berhenti (%1$d)</string>
+    <string name="btn_kill_none">Pilih aplikasi</string>
+    <string name="btn_quick">Kill cepat</string>
+    <string name="status_active">Aktif</string>
+    <string name="status_stopped">Berhenti</string>
+    <string name="tag_system">Sistem</string>
+    <string name="list_empty">Tidak ada aplikasi</string>
+    <string name="banner_acc">Layanan aksesibilitas belum aktif. Ketuk untuk mengaktifkan (tidak perlu jika perangkat root).</string>
+    <string name="dlg_acc_title">Aktifkan layanan aksesibilitas</string>
+    <string name="dlg_acc_msg">Nex Kill memakai layanan aksesibilitas untuk menekan tombol Paksa berhenti di layar Info aplikasi. Buka pengaturan, pilih Nex Kill, lalu aktifkan.\n\nJika pilihannya abu-abu (Android 13 ke atas, aplikasi dipasang dari luar Play Store): buka Info aplikasi Nex Kill, ketuk menu titik tiga, pilih Izinkan pengaturan terbatas, lalu ulangi.</string>
+    <string name="dlg_open">Buka pengaturan</string>
+    <string name="dlg_cancel">Batal</string>
+    <string name="dlg_sys_title">Aplikasi sistem ikut dipilih</string>
+    <string name="dlg_sys_msg">%1$d aplikasi sistem akan dihentikan paksa. Beberapa fitur perangkat bisa berhenti sementara sampai dijalankan ulang oleh sistem. Lanjutkan?</string>
+    <string name="dlg_go">Lanjutkan</string>
+    <string name="kill_progress">Menghentikan %1$d/%2$d: %3$s</string>
+    <string name="kill_cancel">Batal</string>
+    <string name="kill_done">Selesai: %1$d dihentikan, %2$d dilewati. RAM bebas ±%3$s</string>
+    <string name="quick_done">Kill cepat selesai. RAM bebas ±%1$s</string>
+    <string name="toast_pick">Pilih aplikasi dulu</string>
+    <string name="acc_desc">Dipakai untuk menekan tombol Paksa berhenti di layar Info aplikasi.</string>
+</resources>
