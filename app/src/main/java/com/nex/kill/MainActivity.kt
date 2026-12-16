@@ -224,10 +224,6 @@ class MainActivity : AppCompatActivity() {
     private fun inTab(a: AppItem) = (incUser && !a.system) || (incSystem && a.system)
 
     private fun updateCounts() {
-        val run = all.filter { !it.stopped }
-        b.chipAll.text = getString(R.string.filter_all_n, run.size, all.size)
-        b.chipUser.text = getString(R.string.filter_user_n, run.count { !it.system }, all.count { !it.system })
-        b.chipSystem.text = getString(R.string.filter_system_n, run.count { it.system }, all.count { it.system })
         b.tvRunCount.text = tab.count { !it.stopped }.toString()
     }
 
