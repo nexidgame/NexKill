@@ -131,7 +131,7 @@ class MainActivity : AppCompatActivity() {
         b.cbAll.setOnClickListener { toggleAll() }
         b.banner.setOnClickListener { openAccessibilitySettings() }
         b.btnKill.setOnClickListener { onKill() }
-        b.btnQuick.setOnClickListener { quickKill() }
+        b.btnQuick.setOnClickListener { finishAndRemoveTask() }
 
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -243,7 +243,6 @@ class MainActivity : AppCompatActivity() {
         val n = selectedItems().size
         b.tvSel.text = getString(R.string.selected_count, tab.count { it.pkg !in excluded }, tab.count { !it.stopped })
         b.btnKill.isEnabled = n > 0
-        b.btnQuick.isEnabled = n > 0
         b.btnKill.text = if (n > 0) getString(R.string.btn_kill, n) else getString(R.string.btn_kill_none)
         b.cbAll.isChecked = shown.isNotEmpty() && shown.all { it.pkg !in excluded }
     }
@@ -312,25 +311,6 @@ class MainActivity : AppCompatActivity() {
         ui.postDelayed({
             load()
             showResult(count, 0, before)
-        }, 1200)
-    }
-
-    /** Hanya mematikan proses latar (tanpa layar Pengaturan); tidak butuh root/aksesibilitas. */
-    private fun quickKill() {
-        val items = selectedItems()
-        if (items.isEmpty()) {
-            Toast.makeText(this, R.string.toast_pick, Toast.LENGTH_SHORT).show()
-            return
-        }
-        val before = memInfo().availMem
-        val am = getSystemService(ActivityManager::class.java)
-        items.forEach { am.killBackgroundProcesses(it.pkg) }
-        ui.postDelayed({
-            val freed = (memInfo().availMem - before).coerceAtLeast(0L)
-            Snackbar.make(b.root, getString(R.string.quick_done, Formatter.formatFileSize(this, freed)), Snackbar.LENGTH_LONG)
-                .setAnchorView(b.bottomBar).show()
-            updateRam()
-            load()
         }, 1200)
     }
 
