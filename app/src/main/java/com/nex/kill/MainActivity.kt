@@ -224,6 +224,10 @@ class MainActivity : AppCompatActivity() {
     private fun inTab(a: AppItem) = (incUser && !a.system) || (incSystem && a.system)
 
     private fun updateCounts() {
+        val run = all.filter { !it.stopped }
+        b.chipAll.text = getString(R.string.filter_all_n, run.size, all.size)
+        b.chipUser.text = getString(R.string.filter_user_n, run.count { !it.system }, all.count { !it.system })
+        b.chipSystem.text = getString(R.string.filter_system_n, run.count { it.system }, all.count { it.system })
         b.tvRunCount.text = tab.count { !it.stopped }.toString()
     }
 
@@ -241,7 +245,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateBar() {
         val n = selectedItems().size
-        b.tvSel.text = getString(R.string.selected_count, n, tab.count { !it.stopped })
+        b.tvSel.text = getString(R.string.selected_count, tab.count { it.pkg !in excluded }, tab.count { !it.stopped })
         b.btnKill.isEnabled = n > 0
         b.btnQuick.isEnabled = n > 0
         b.btnKill.text = if (n > 0) getString(R.string.btn_kill, n) else getString(R.string.btn_kill_none)
