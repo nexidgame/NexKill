@@ -26,17 +26,21 @@
         android:orientation="vertical">
 
         <FrameLayout
-            android:layout_width="200dp"
-            android:layout_height="200dp">
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false">
 
             <com.google.android.material.progressindicator.CircularProgressIndicator
                 android:id="@+id/ring"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 android:max="100"
                 app:indicatorColor="#FFFFFF"
+                app:indicatorInset="0dp"
                 app:indicatorSize="200dp"
                 app:trackColor="#55FFFFFF"
+                app:trackCornerRadius="0dp"
                 app:trackThickness="8dp" />
 
             <TextView
