@@ -38,6 +38,7 @@
                 android:max="100"
                 app:indicatorColor="#FFFFFF"
                 app:indicatorInset="0dp"
+                app:indicatorTrackGapSize="0dp"
                 app:indicatorSize="200dp"
                 app:trackColor="#55FFFFFF"
                 app:trackCornerRadius="0dp"

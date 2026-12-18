@@ -48,6 +48,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             app:indicatorColor="@color/primary"
+            app:indicatorTrackGapSize="0dp"
+            app:trackStopIndicatorSize="0dp"
             app:trackColor="@color/primary_container"
             app:trackCornerRadius="5dp"
             app:trackThickness="10dp" />
